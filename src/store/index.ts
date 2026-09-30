@@ -52,8 +52,8 @@ export interface CodeTour {
   nextTour?: string;
   stepMarker?: string;
   when?: string;
-  hidden?: boolean; // Code Jump Tags: 文件夹自己的隐藏标志
-  markersHidden?: boolean; // Code Jump Tags: 实际是否隐藏标记(自己或任一上级隐藏)
+  hidden?: boolean; // Code Jump Tags: 文件夹的隐藏标志(不继承,上级隐藏不影响子文件夹)
+  mixedMarkers?: boolean; // Code Jump Tags: 子树里有文件夹的隐藏状态和本文件夹不同
 }
 
 export interface ActiveTour {

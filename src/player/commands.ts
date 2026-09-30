@@ -281,28 +281,6 @@ export function registerPlayerCommands() {
     }
   );
 
-  function setShowMarkers(showMarkers: boolean) {
-    store.showMarkers = showMarkers;
-
-    vscode.workspace
-      .getConfiguration("codeJumpTags")
-      .update("showMarkers", showMarkers, vscode.ConfigurationTarget.Global);
-
-    vscode.commands.executeCommand(
-      "setContext",
-      "codeJumpTags:showingMarkers",
-      showMarkers
-    );
-  }
-
-  vscode.commands.registerCommand(`${EXTENSION_NAME}.hideMarkers`, () =>
-    setShowMarkers(false)
-  );
-
-  vscode.commands.registerCommand(`${EXTENSION_NAME}.showMarkers`, () =>
-    setShowMarkers(true)
-  );
-
   vscode.commands.registerCommand(`${EXTENSION_NAME}.resetProgress`, () =>
     progress.reset()
   );

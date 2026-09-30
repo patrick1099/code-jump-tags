@@ -273,6 +273,20 @@ describe("setFolderHiddenByPath", () => {
     expect("hidden" in readStore(root).tree[0].children[0]).toBe(false);
   });
 
+  it("hide / show 连带全部子文件夹", () => {
+    const root = makeRoot();
+    writeFile(root, "a.c", "l1\nl2\n");
+    importEntries(root, [
+      { folder: "A", file: "a.c", line: 1, note: "x" },
+      { folder: "A/B", file: "a.c", line: 2, note: "y" }
+    ]);
+    setFolderHiddenByPath(root, "A", true);
+    expect(readStore(root).tree[0].hidden).toBe(true);
+    expect(readStore(root).tree[0].children.find((c: any) => c.type === "folder").hidden).toBe(true);
+    setFolderHiddenByPath(root, "A", false);
+    expect("hidden" in readStore(root).tree[0].children.find((c: any) => c.type === "folder")).toBe(false);
+  });
+
   it("文件夹不存在报 E_NOT_FOUND", () => {
     const root = makeRoot();
     writeFile(root, "a.c", "l1\n");

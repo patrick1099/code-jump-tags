@@ -33,6 +33,7 @@ import {
   removeToTrash,
   renameFolderNode,
   restoreSelection,
+  setAllFoldersHidden,
   setFolderHidden,
   retargetTag
 } from "./tree";
@@ -251,6 +252,21 @@ async function setFolderMarkersHidden(node: any, hidden: boolean) {
     return;
   }
   await saveStore();
+}
+
+async function setAllMarkersHidden(hidden: boolean) {
+  setAllFoldersHidden(getStore(), hidden);
+  await saveStore();
+}
+
+// 0.9.5 之前顶上的眼睛是一个总闸(设置 codeJumpTags.showMarkers)。关着的升级上来,
+// 换算成「所有文件夹隐藏」再把总闸复位,升级那一刻不会突然冒出一堆标记。
+export async function migrateGlobalMarkerSwitch() {
+  const config = workspace.getConfiguration("codeJumpTags");
+  if (config.get("showMarkers", true)) return;
+  if (!getStore().tree.some(n => n.type === "folder")) return;
+  await setAllMarkersHidden(true);
+  await config.update("showMarkers", undefined, ConfigurationTarget.Global);
 }
 
 // Rename a tag from the tree, the same way folders are renamed: a quick input
@@ -909,6 +925,12 @@ export function registerLodestarCommands(context: ExtensionContext) {
     ),
     commands.registerCommand(`${EXTENSION_NAME}.showFolderMarkers`, (node: any) =>
       setFolderMarkersHidden(node, false)
+    ),
+    commands.registerCommand(`${EXTENSION_NAME}.hideMarkers`, () =>
+      setAllMarkersHidden(true)
+    ),
+    commands.registerCommand(`${EXTENSION_NAME}.showMarkers`, () =>
+      setAllMarkersHidden(false)
     ),
     commands.registerCommand(`${EXTENSION_NAME}.renameTag`, renameTag),
     commands.registerCommand(`${EXTENSION_NAME}.editNote`, editNote),

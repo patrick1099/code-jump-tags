@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { folderToTour, treeToAllTours, treeToTours } from "../../src/lodestar/adapter";
-import { isFolderHiddenDeep, setFolderHidden } from "../../src/lodestar/tree";
+import {
+  anyFolderShown,
+  setAllFoldersHidden,
+  setFolderHidden
+} from "../../src/lodestar/tree";
 import { LodestarStore } from "../../src/lodestar/types";
 
 function makeStore(): LodestarStore {
@@ -26,13 +30,18 @@ function makeStore(): LodestarStore {
 }
 
 describe("按文件夹隐藏标记", () => {
-  it("setFolderHidden 只改该文件夹自己的标志, 取消时删掉字段", () => {
+  it("setFolderHidden 连同全部子文件夹一起设, 取消时删掉字段", () => {
     const store = makeStore();
-    expect(setFolderHidden(store, "s1", true)).toBe(true);
-    expect((store.tree[0] as any).children[1].hidden).toBe(true);
-    expect((store.tree[0] as any).hidden).toBeUndefined();
-    expect(setFolderHidden(store, "s1", false)).toBe(true);
-    expect("hidden" in (store.tree[0] as any).children[1]).toBe(false);
+    expect(setFolderHidden(store, "root", true)).toBe(true);
+    const root = store.tree[0] as any;
+    expect(root.hidden).toBe(true);
+    expect(root.children[1].hidden).toBe(true);
+    expect(root.children[1].children[1].hidden).toBe(true);
+    expect((store.tree[1] as any).hidden).toBeUndefined();
+    expect(setFolderHidden(store, "root", false)).toBe(true);
+    expect("hidden" in root).toBe(false);
+    expect("hidden" in root.children[1]).toBe(false);
+    expect("hidden" in root.children[1].children[1]).toBe(false);
   });
 
   it("setFolderHidden 对标签 / 不存在的 id 返回 false", () => {
@@ -41,27 +50,50 @@ describe("按文件夹隐藏标记", () => {
     expect(setFolderHidden(store, "nope", true)).toBe(false);
   });
 
-  it("隐藏沿树向下继承, 不影响兄弟文件夹", () => {
+  it("隐藏只看自己的标志: 上级隐藏着, 子文件夹可以单独打开", () => {
     const store = makeStore();
     setFolderHidden(store, "root", true);
+    setFolderHidden(store, "s1", false);
     const byId = new Map(treeToAllTours(store, "ws").map(t => [t.id, t]));
-    expect(byId.get("ws::root")).toMatchObject({ hidden: true, markersHidden: true });
+    expect(byId.get("ws::root")!.hidden).toBe(true);
     expect(byId.get("ws::s1")!.hidden).toBeUndefined();
-    expect(byId.get("ws::s1")!.markersHidden).toBe(true);
-    expect(byId.get("ws::s1a")!.markersHidden).toBe(true);
-    expect(byId.get("ws::other")!.markersHidden).toBeUndefined();
-    expect(isFolderHiddenDeep(store, "s1a")).toBe(true);
-    expect(isFolderHiddenDeep(store, "other")).toBe(false);
+    expect(byId.get("ws::s1a")!.hidden).toBeUndefined();
+    expect(byId.get("ws::other")!.hidden).toBeUndefined();
   });
 
-  it("只隐藏子文件夹时, 上级照常显示", () => {
+  it("子树状态不一致时标 mixedMarkers, 一致时不标", () => {
     const store = makeStore();
-    setFolderHidden(store, "s1", true);
-    const byId = new Map(treeToAllTours(store, "ws").map(t => [t.id, t]));
-    expect(byId.get("ws::root")!.markersHidden).toBeUndefined();
-    expect(byId.get("ws::s1")!.markersHidden).toBe(true);
-    expect(byId.get("ws::s1a")!.markersHidden).toBe(true);
-    expect(treeToTours(store, "ws")[0].markersHidden).toBeUndefined();
+    setFolderHidden(store, "root", true);
+    let byId = new Map(treeToAllTours(store, "ws").map(t => [t.id, t]));
+    expect(byId.get("ws::root")!.mixedMarkers).toBeUndefined();
+
+    setFolderHidden(store, "s1a", false);
+    byId = new Map(treeToAllTours(store, "ws").map(t => [t.id, t]));
+    expect(byId.get("ws::root")!.mixedMarkers).toBe(true);
+    expect(byId.get("ws::s1")!.mixedMarkers).toBe(true);
+    expect(byId.get("ws::s1a")!.mixedMarkers).toBeUndefined();
+
+    setFolderHidden(store, "root", false);
+    setFolderHidden(store, "s1a", true);
+    const tops = treeToTours(store, "ws");
+    expect(tops[0].hidden).toBeUndefined();
+    expect(tops[0].mixedMarkers).toBe(true);
+  });
+
+  it("setAllFoldersHidden 覆盖所有层级; anyFolderShown 跟着变", () => {
+    const store = makeStore();
+    expect(anyFolderShown(store)).toBe(true);
+    setAllFoldersHidden(store, true);
+    expect(treeToAllTours(store, "ws").every(t => t.hidden === true)).toBe(true);
+    expect(anyFolderShown(store)).toBe(false);
+    setFolderHidden(store, "s1a", false);
+    expect(anyFolderShown(store)).toBe(true);
+    setAllFoldersHidden(store, false);
+    expect(treeToAllTours(store, "ws").some(t => t.hidden)).toBe(false);
+  });
+
+  it("没有文件夹时 anyFolderShown 为 false", () => {
+    expect(anyFolderShown({ version: 1, tree: [] } as any)).toBe(false);
   });
 
   it("隐藏文件夹的标签照样进派生 tour(行号跟随要用)", () => {
@@ -71,11 +103,11 @@ describe("按文件夹隐藏标记", () => {
     expect(all).toEqual(["t1", "t2"]);
   });
 
-  it("folderToTour 的 parentHidden 让子文件夹显示为随上级隐藏", () => {
+  it("folderToTour 只带出文件夹自己的 hidden", () => {
     const store = makeStore();
     const s1 = (store.tree[0] as any).children[1];
-    const tour = folderToTour(s1, "ws", { parentHidden: true });
-    expect(tour.hidden).toBeUndefined();
-    expect(tour.markersHidden).toBe(true);
+    expect(folderToTour(s1, "ws").hidden).toBeUndefined();
+    s1.hidden = true;
+    expect(folderToTour(s1, "ws").hidden).toBe(true);
   });
 });

@@ -19,7 +19,8 @@ import {
   INBOX_TITLE,
   newFolderId,
   removeToTrash,
-  serialize
+  serialize,
+  setFolderHidden
 } from "../lodestar/tree";
 import { lineAnchorText, linePattern } from "../lodestar/relocate";
 
@@ -389,7 +390,7 @@ export function clearFolder(
   return { removed_folder: folderPath, removed_tags: count };
 }
 
-// 隐藏/显示文件夹在编辑器里的标记(子文件夹随之继承),侧边栏照常列出。
+// 隐藏/显示文件夹在编辑器里的标记(连同全部子文件夹一起设),侧边栏照常列出。
 export function setFolderHiddenByPath(
   root: string,
   folderPath: string,
@@ -402,8 +403,7 @@ export function setFolderHiddenByPath(
       folder: folderPath
     });
   }
-  if (hidden) found.folder.hidden = true;
-  else delete found.folder.hidden;
+  setFolderHidden(store, found.folder.id, hidden);
   writeStore(root, store);
   return { folder: folderPath, hidden };
 }

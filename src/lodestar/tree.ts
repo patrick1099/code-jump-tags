@@ -403,8 +403,17 @@ export function moveNode(
   target.splice(clamped, 0, node);
 }
 
-// 按文件夹隐藏/显示编辑器里的标记。只动这个文件夹自己的标志,子文件夹的隐藏由
-// adapter 在派生 tour 时沿树继承。返回 false 表示 id 不是文件夹。
+// 把文件夹及其全部子文件夹设成同一个隐藏状态。隐藏只在写的这一刻向下带,读的时候
+// 每个文件夹只看自己的标志 —— 所以上级隐藏着,子文件夹仍可以单独打开。
+function setSubtreeHidden(folder: FolderNode, hidden: boolean): void {
+  if (hidden) folder.hidden = true;
+  else delete folder.hidden;
+  for (const child of folder.children) {
+    if (child.type === "folder") setSubtreeHidden(child, hidden);
+  }
+}
+
+// 按文件夹隐藏/显示编辑器里的标记,连同全部子文件夹。返回 false 表示 id 不是文件夹。
 export function setFolderHidden(
   store: LodestarStore,
   id: string,
@@ -412,19 +421,24 @@ export function setFolderHidden(
 ): boolean {
   const found = findNode(store, id);
   if (!found || found.node.type !== "folder") return false;
-  if (hidden) found.node.hidden = true;
-  else delete found.node.hidden;
+  setSubtreeHidden(found.node, hidden);
   return true;
 }
 
-// 文件夹自己或任一上级隐藏了标记就返回 true。
-export function isFolderHiddenDeep(store: LodestarStore, id: string): boolean {
-  let cur = findNode(store, id);
-  while (cur) {
-    if (cur.node.type === "folder" && cur.node.hidden) return true;
-    cur = cur.parent ? findNode(store, cur.parent.id) : undefined;
+// 侧边栏顶上的眼睛:一次把所有文件夹设成隐藏或显示。
+export function setAllFoldersHidden(store: LodestarStore, hidden: boolean): void {
+  for (const node of store.tree) {
+    if (node.type === "folder") setSubtreeHidden(node, hidden);
   }
-  return false;
+}
+
+// 还有任何一个文件夹在显示,顶上的眼睛就是睁开的(点了全部隐藏)。
+export function anyFolderShown(store: LodestarStore): boolean {
+  const walk = (nodes: TreeNode[]): boolean =>
+    nodes.some(
+      n => n.type === "folder" && (n.hidden !== true || walk(n.children))
+    );
+  return walk(store.tree);
 }
 
 // Rename a folder. Renaming an inbox graduates it to a plain folder (its tags

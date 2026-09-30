@@ -62,7 +62,7 @@ const SUSPECT_DECORATOR = vscode.window.createTextEditorDecorationType({
 // 隐藏文件夹里的标签默认不画;例外是顺读的当前步,以及刚从侧边栏跳到的那一行。
 // getTourSteps 本身不过滤 —— 行号跟随(trackLineShifts)要对隐藏的标签照常生效。
 function isStepVisible(tour: CodeTour, step: CodeTourStep): boolean {
-  if (!tour.markersHidden) return true;
+  if (!tour.hidden) return true;
   const active = store.activeTour;
   if (active && step.id && active.tour.steps[active.step]?.id === step.id) {
     return true;
@@ -509,7 +509,7 @@ export async function registerDecorators() {
   reaction(
     () => [
       store.showMarkers,
-      store.allTours.map(tour => [tour.title, tour.markersHidden, tour.steps]),
+      store.allTours.map(tour => [tour.title, tour.hidden, tour.steps]),
       store.revealedTag,
       store.activeTour
         ? store.activeTour.tour.steps[store.activeTour.step]?.id
@@ -523,15 +523,7 @@ export async function registerDecorators() {
     }
   );
 
-  store.showMarkers = vscode.workspace
-    .getConfiguration("codeJumpTags")
-    .get("showMarkers", true);
-
-  vscode.commands.executeCommand(
-    "setContext",
-    "codeJumpTags:showingMarkers",
-    store.showMarkers
-  );
+  store.showMarkers = true;
 
   // Initial paint for the editor already open on startup.
   if (vscode.window.activeTextEditor) {

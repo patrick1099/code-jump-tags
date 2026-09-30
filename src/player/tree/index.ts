@@ -249,10 +249,7 @@ class CodeTourTreeProvider
       .map(
         child =>
           new CodeTourNode(
-            folderToTour(child, wsId, {
-              includeInline: false,
-              parentHidden: node.tour.markersHidden === true
-            }),
+            folderToTour(child, wsId, { includeInline: false }),
             this.extensionPath
           )
       );
@@ -270,16 +267,14 @@ class CodeTourTreeProvider
         const { getStore, getWorkspaceId } = await import(
           "../../lodestar/persistence"
         );
-        const { findNode, isFolderHiddenDeep } = await import("../../lodestar/tree");
+        const { findNode } = await import("../../lodestar/tree");
         const { folderToTour } = await import("../../lodestar/adapter");
         const store = getStore();
         const found = findNode(store, folderId);
         if (found && found.parent) {
-          const grand = findNode(store, found.parent.id)?.parent;
           return new CodeTourNode(
             folderToTour(found.parent, getWorkspaceId(), {
-              includeInline: false,
-              parentHidden: grand ? isFolderHiddenDeep(store, grand.id) : false
+              includeInline: false
             }),
             this.extensionPath
           );

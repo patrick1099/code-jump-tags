@@ -3,7 +3,7 @@
   "displayName": "Code Jump Tags",
   "description": "Leave annotated line tags, organize them into folders, and jump back through stable VS Code links.",
   "publisher": "patrick1099",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "preview": true,
   "pricing": "Free",
   "galleryBanner": {
@@ -46,7 +46,8 @@
         "codeJumpTags.showMarkers": {
           "type": "boolean",
           "default": true,
-          "description": "Specifies whether or not to show tag markers in the editor gutter."
+          "description": "Specifies whether or not to show tag markers in the editor gutter.",
+          "markdownDeprecationMessage": "0.9.5 起不再使用：侧边栏顶上的眼睛改成一次隐藏 / 显示全部文件夹，每个文件夹仍可单独打开。"
         },
         "codeJumpTags.confirmDelete": {
           "type": "boolean",
@@ -189,15 +190,15 @@
       },
       {
         "command": "codeJumpTags.hideMarkers",
-        "title": "隐藏标签标记",
+        "title": "隐藏全部文件夹的标记",
         "category": "Code Jump Tags",
-        "icon": "$(eye-closed)"
+        "icon": "$(eye)"
       },
       {
         "command": "codeJumpTags.showMarkers",
-        "title": "显示标签标记",
+        "title": "显示全部文件夹的标记",
         "category": "Code Jump Tags",
-        "icon": "$(eye)"
+        "icon": "$(eye-closed)"
       },
       {
         "command": "codeJumpTags.toggleEditMode",
@@ -237,13 +238,13 @@
         "command": "codeJumpTags.hideFolderMarkers",
         "title": "隐藏此文件夹的标记",
         "category": "Code Jump Tags",
-        "icon": "$(eye-closed)"
+        "icon": "$(eye)"
       },
       {
         "command": "codeJumpTags.showFolderMarkers",
         "title": "显示此文件夹的标记",
         "category": "Code Jump Tags",
-        "icon": "$(eye)"
+        "icon": "$(eye-closed)"
       },
       {
         "command": "codeJumpTags.copyFolderLinks",
@@ -548,12 +549,12 @@
         },
         {
           "command": "codeJumpTags.hideMarkers",
-          "when": "view == codeJumpTags.tags && codeJumpTags:showingMarkers",
+          "when": "view == codeJumpTags.tags && codeJumpTags:anyFolderShown",
           "group": "navigation@1"
         },
         {
           "command": "codeJumpTags.showMarkers",
-          "when": "view == codeJumpTags.tags && !codeJumpTags:showingMarkers",
+          "when": "view == codeJumpTags.tags && !codeJumpTags:anyFolderShown",
           "group": "navigation@1"
         },
         {

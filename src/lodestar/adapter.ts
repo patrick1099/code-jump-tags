@@ -21,10 +21,20 @@ function tagToStep(tag: TagNode): CodeTourStep {
   return step;
 }
 
+// 子树里有没有哪个文件夹的隐藏状态和自己不一样(侧边栏标「部分显示 / 部分隐藏」)。
+function hasMixedMarkers(folder: FolderNode): boolean {
+  const own = folder.hidden === true;
+  const walk = (node: FolderNode): boolean =>
+    node.children.some(
+      c => c.type === "folder" && ((c.hidden === true) !== own || walk(c))
+    );
+  return walk(folder);
+}
+
 export function folderToTour(
   folder: FolderNode,
   workspaceId: string,
-  opts: { includeInline?: boolean; parentHidden?: boolean } = {}
+  opts: { includeInline?: boolean } = {}
 ): CodeTour {
   const includeInline = opts.includeInline !== false; // 默认含
   const tour: CodeTour = {
@@ -36,7 +46,7 @@ export function folderToTour(
       .map(tagToStep)
   };
   if (folder.hidden) tour.hidden = true;
-  if (folder.hidden || opts.parentHidden) tour.markersHidden = true;
+  if (hasMixedMarkers(folder)) tour.mixedMarkers = true;
   return tour;
 }
 
@@ -88,19 +98,15 @@ export function treeToAllTours(
 ): CodeTour[] {
   const tours: CodeTour[] = [];
 
-  // 隐藏沿树向下继承:上级隐藏了,子文件夹自己没标也算隐藏。
-  function walk(nodes: (FolderNode | TagNode)[], parentHidden: boolean): void {
+  function walk(nodes: (FolderNode | TagNode)[]): void {
     for (const node of nodes) {
       if (node.type === "folder") {
-        tours.push(folderToTour(node, workspaceId, { parentHidden }));
-        walk(
-          node.children as (FolderNode | TagNode)[],
-          parentHidden || node.hidden === true
-        );
+        tours.push(folderToTour(node, workspaceId));
+        walk(node.children as (FolderNode | TagNode)[]);
       }
     }
   }
-  walk(store.tree as (FolderNode | TagNode)[], false);
+  walk(store.tree as (FolderNode | TagNode)[]);
 
   return tours;
 }

@@ -61,9 +61,9 @@ cjtag clear --folder "A/B" [--cwd DIR]
 
 cjtag hide --folder "A/B" [--cwd DIR]
 cjtag show --folder "A/B" [--cwd DIR]
-    隐藏 / 显示该文件夹在编辑器里的标签标记(行号栏图标、注释、悬停),子文件夹
-    跟着隐藏。侧边栏照常列出,点标签跳过去时那一条会临时显示。list 输出里隐藏的
-    文件夹带 "hidden": true。
+    隐藏 / 显示该文件夹在编辑器里的标签标记(行号栏图标、注释、悬停),全部子文件夹
+    一起设成同样状态;之后子文件夹仍可单独 show。侧边栏照常列出,点标签跳过去时
+    那一条会临时显示。list 输出里隐藏的文件夹带 "hidden": true。
 
 ## Side Effects & Safety
 

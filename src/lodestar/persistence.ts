@@ -1,9 +1,16 @@
 import { runInAction } from "mobx";
-import { ExtensionContext, RelativePattern, Uri, workspace } from "vscode";
+import { commands, ExtensionContext, RelativePattern, Uri, workspace } from "vscode";
 import { STORE_DIRECTORY, STORE_FILE } from "../constants";
 import { store as runtime } from "../store";
 import { treeToAllTours, treeToTours } from "./adapter";
-import { createEmptyStore, migrateLooseTags, newFolderId, parse, serialize } from "./tree";
+import {
+  anyFolderShown,
+  createEmptyStore,
+  migrateLooseTags,
+  newFolderId,
+  parse,
+  serialize
+} from "./tree";
 import { backfillAnchorText, backfillOriginal } from "./relocate";
 import { LodestarStore } from "./types";
 
@@ -63,6 +70,11 @@ export function rebuildTours(): void {
     // All tags across every nesting depth — the decoration/CodeLens source.
     runtime.allTours = treeToAllTours(cache, wsId);
   });
+  commands.executeCommand(
+    "setContext",
+    "codeJumpTags:anyFolderShown",
+    anyFolderShown(cache)
+  );
 }
 
 // Persist the current cache, then refresh the derived runtime tours.

@@ -5,7 +5,10 @@ import * as vscode from "vscode";
 import { initializeApi } from "./api";
 import { initializeGitApi } from "./git";
 import { registerLiveShareModule } from "./liveShare";
-import { registerLodestarCommands } from "./lodestar/commands";
+import {
+  migrateGlobalMarkerSwitch,
+  registerLodestarCommands
+} from "./lodestar/commands";
 import { registerStoreWatcher } from "./lodestar/persistence";
 import { registerPlayerModule } from "./player";
 import { registerRecheckTriggers } from "./player/recheck";
@@ -99,6 +102,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   if (vscode.workspace.workspaceFolders) {
     await discoverTours();
+    await migrateGlobalMarkerSwitch();
 
     initializeGitApi();
     registerStoreWatcher(context);

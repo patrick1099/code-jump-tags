@@ -61,8 +61,10 @@ export class CodeTourNode extends TreeItem {
     if (folderId !== "__suspect__" && folderId !== "__inline__") {
       contextValues.push(tour.hidden ? "markersHidden" : "markersShown");
     }
-    if (tour.markersHidden) {
-      this.description += tour.hidden ? " · 标记已隐藏" : " · 随上级隐藏";
+    if (tour.mixedMarkers) {
+      this.description += tour.hidden ? " · 部分显示" : " · 部分隐藏";
+    } else if (tour.hidden) {
+      this.description += " · 已隐藏";
     }
 
     this.contextValue = contextValues.join(".");
@@ -71,9 +73,9 @@ export class CodeTourNode extends TreeItem {
       ? new ThemeIcon("record")
       : isActive
       ? new ThemeIcon("play-circle")
-      : tour.markersHidden
+      : tour.hidden
       ? new ThemeIcon(
-          "eye-closed",
+          "location",
           // @ts-ignore
           new ThemeColor("disabledForeground")
         )
