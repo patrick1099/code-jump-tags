@@ -36,6 +36,63 @@ export function similarity(a: string, b: string): number {
   return 1 - dist / Math.max(n, m);
 }
 
+// 一份文件里的标签是逐个匹配的，每个标签都要按行拆分、逐行归一化一遍，大文件里
+// 失配的标签还要整份扫。拆分和归一化结果只和文本有关，缓存最近一份，同一次重画、
+// 同一次重新校验里的所有标签共用。
+let cachedText: string | undefined;
+let cachedLines: string[] = [];
+function normalizedLines(text: string): string[] {
+  if (text !== cachedText) {
+    cachedLines = text.split(/\r?\n/).map(normalizeWs);
+    cachedText = text;
+  }
+  return cachedLines;
+}
+
+// 和 similarity 一样，但只在「达得到阈值」时算准，达不到直接返回 -1。调用方都只
+// 关心达没达到阈值、以及达到的那些谁更像，所以结果等价。
+// 阈值换算成编辑距离上限 k：距离超过 k 相似度就不够。于是
+//   1. 两串长度差超过 k 直接放弃（距离不小于长度差）；
+//   2. DP 只算对角线两侧 k 格宽的带子，带外的格子距离必然超过 k；
+//   3. 某一行带内最小值已超过 k，后面只会更大，提前放弃。
+// 失配标签要把整份文件逐行比一遍，这几步省掉的正是绝大多数明显不像的行。
+export function similarityIfClose(a: string, b: string): number {
+  const s = a.length > MAX_CMP_LEN ? a.slice(0, MAX_CMP_LEN) : a;
+  const t = b.length > MAX_CMP_LEN ? b.slice(0, MAX_CMP_LEN) : b;
+  const n = s.length;
+  const m = t.length;
+  if (n === 0 && m === 0) return 1;
+  if (n === 0 || m === 0) return -1;
+  const longest = Math.max(n, m);
+  // 往上取整留余量，边界上的判定交给末尾和 similarity 同一个公式
+  const k = Math.ceil((1 - SIMILARITY_THRESHOLD) * longest);
+  if (Math.abs(n - m) > k) return -1;
+  const OUT = k + 1;
+  let prev = new Int32Array(m + 1);
+  let cur = new Int32Array(m + 1);
+  for (let j = 0; j <= m; j++) prev[j] = j <= k ? j : OUT;
+  for (let i = 1; i <= n; i++) {
+    const lo = Math.max(1, i - k);
+    const hi = Math.min(m, i + k);
+    cur[lo - 1] = lo === 1 && i <= k ? i : OUT;
+    let rowMin = cur[lo - 1];
+    for (let j = lo; j <= hi; j++) {
+      const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (v > OUT) v = OUT;
+      cur[j] = v;
+      if (v < rowMin) rowMin = v;
+    }
+    if (hi < m) cur[hi + 1] = OUT;
+    if (rowMin > k) return -1;
+    [prev, cur] = [cur, prev];
+  }
+  const dist = prev[m];
+  if (dist > k) return -1;
+  const sim = 1 - dist / longest;
+  return sim >= SIMILARITY_THRESHOLD ? sim : -1;
+}
+
 // A tag's position anchor: 1-based line plus optional recovery anchors.
 // `text` (raw line text) drives fuzzy recovery; `pattern` (regex) is kept for
 // the URL deep-link / legacy step layer and as a fallback for un-migrated tags.
@@ -164,11 +221,11 @@ export function resolveLineFuzzy(
   const target = normalizeWs(anchorText);
   if (target.length === 0) return centerLine;
 
-  const lines = text.split(/\r?\n/);
+  const lines = normalizedLines(text);
   const center0 = centerLine - 1;
   const simAt = (i: number): number => {
     const l = lines[i];
-    return l === undefined ? -1 : similarity(normalizeWs(l), target);
+    return l === undefined ? -1 : similarityIfClose(l, target);
   };
 
   // Fast path: incremental tracking already put us on a good line.
@@ -210,11 +267,11 @@ export function findAnchorLine(
   const target = normalizeWs(anchorText);
   if (target.length === 0) return 0;
 
-  const lines = text.split(/\r?\n/);
+  const lines = normalizedLines(text);
   const center0 = centerLine - 1;
   const simAt = (i: number): number => {
     const l = lines[i];
-    return l === undefined ? -1 : similarity(normalizeWs(l), target);
+    return l === undefined ? -1 : similarityIfClose(l, target);
   };
 
   if (center0 >= 0 && center0 < lines.length && simAt(center0) >= SIMILARITY_THRESHOLD) {
@@ -264,14 +321,14 @@ export function matchAnchor(
   // do NOT ring-search. Without this, editing a tagged line so it drops below
   // the similarity bar makes the original-search latch onto an identical-looking
   // twin elsewhere, and the marker hops to that line as you type.
-  const lines = text.split(/\r?\n/);
+  const lines = normalizedLines(text);
   const center0 = centerLine - 1;
   const centerOk = (anchor?: string): boolean =>
     anchor !== undefined &&
     center0 >= 0 &&
     center0 < lines.length &&
     lines[center0] !== undefined &&
-    similarity(normalizeWs(lines[center0]), normalizeWs(anchor)) >=
+    similarityIfClose(lines[center0], normalizeWs(anchor)) >=
       SIMILARITY_THRESHOLD;
 
   if (centerOk(original)) return { status: "original", line: centerLine };
