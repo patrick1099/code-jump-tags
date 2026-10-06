@@ -33,7 +33,7 @@
 - 编辑器里的实际体感单测覆盖不到，要用户装上之后确认。
 
 **等用户拍板**：
-- **推送和发布。** 0.9.5、0.9.6 都没推到 origin，也没打 tag。推 `v*` tag 会自动发布到插件市场，所以要等用户试用后点头，别自己推。
+- **推送和发布。** 0.9.6 已于 2026-10-06 经用户同意推到 origin、打 `v0.9.6` tag，并用本机 `hub secrets exec vsce publish --packagePath <vsix>` 发到市场。GitHub 仓库 8 月重建后没有 `VSCE_PAT` secret，推 tag 不会自动发布；下一版照样本地发，或者等用户自己 `gh secret set VSCE_PAT` 恢复 CI。
 - 用户试完 0.9.6 如果觉得已经够快，这一轮就可以不做。那时把这份 HANDOFF 删掉，遗留项已经记在 CHANGELOG 0.9.6 那条里。
 
 **别碰**：
