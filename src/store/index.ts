@@ -97,6 +97,9 @@ export interface Store {
   // Code Jump Tags: 最近一次从侧边栏跳到的标签位置。隐藏文件夹里的标签只有落在这里
   // (或是顺读的当前步)时才临时画出来。
   revealedTag: { file: string; line: number } | null;
+  // Code Jump Tags: 最近一次从侧边栏(或链接)跳到的标签 id。顺读按下一步 / 上一步时,
+  // 光标不在任何标签行上就从它起算;顺读每走一步都会清掉。
+  jumpedTagId: string | null;
   progress: CodeTourProgress[];
 }
 
@@ -111,5 +114,6 @@ export const store: Store = observable({
   },
   showMarkers: false,
   revealedTag: null,
+  jumpedTagId: null,
   progress: []
 });

@@ -99,6 +99,7 @@ export async function gotoLocation(
   const resolved = resolveTagLine(text, line, tag?.original, tag?.text, pattern);
   const zero = Math.max(0, resolved - 1);
   runtime.revealedTag = { file, line };
+  runtime.jumpedTagId = tag?.id ?? null;
   const editor = await window.showTextDocument(doc, { preview: false });
   const pos = new Position(zero, 0);
   editor.selection = new Selection(pos, pos);
@@ -879,6 +880,7 @@ export async function readFolder(node: any) {
     await endCurrentCodeTour(!isAmbientEditMode());
   }
   const workspaceRoot = workspace.workspaceFolders![0].uri;
+  runtime.jumpedTagId = null;
   startCodeTour(tour, 0, workspaceRoot, false, false);
 }
 

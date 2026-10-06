@@ -10,16 +10,72 @@ import { CodeTour, store } from "../store";
 import {
   endCurrentCodeTour,
   exportTour,
-  moveCurrentCodeTourBackward,
-  moveCurrentCodeTourForward,
+  moveCurrentCodeTourTo,
   selectTour,
   startCodeTour
 } from "../store/actions";
 import { progress } from "../store/storage";
 import { readUriContents } from "../utils";
+import { getStore, getWorkspaceId } from "../lodestar/persistence";
+import { pickReadingAnchor } from "../lodestar/reading";
+import { getTourSteps } from "./decorator";
 import { CodeTourNode } from "./tree/nodes";
 
 let terminal: vscode.Terminal | null;
+
+// 光标所在行上的正式标签(行号走 getTourSteps,和编辑器里画出来的位置一致)。
+async function cursorTagIds(): Promise<string[]> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return [];
+  const line = editor.selection.active.line;
+  const tuples = await getTourSteps(editor.document);
+  return tuples
+    .filter(([, step, , stepLine]) => stepLine === line && step.id && !step.inline)
+    .map(([, step]) => step.id!);
+}
+
+// 顺读的上一步 / 下一步。越界时不动,只提示;但起点若是光标 / 侧边栏选中的标签,
+// 先把顺读停到它上面,免得按了没反应、还停在旧位置。
+async function moveReading(direction: 1 | -1, fromBubble: boolean) {
+  const active = store.activeTour;
+  if (!active) return;
+
+  const jumped = store.jumpedTagId;
+  store.jumpedTagId = null;
+  const anchor = fromBubble
+    ? undefined
+    : pickReadingAnchor(
+        getStore(),
+        getWorkspaceId(),
+        active.tour.steps.map(step => step.id),
+        active.step,
+        await cursorTagIds(),
+        jumped
+      );
+
+  const steps = anchor?.kind === "switch" ? anchor.tour.steps : active.tour.steps;
+  const from = anchor ? anchor.index : active.step;
+  const to = from + direction;
+  const inRange = to >= 0 && to < steps.length;
+  if (!inRange) {
+    vscode.window.setStatusBarMessage(
+      direction < 0 ? "Code Jump Tags: 已是第一步" : "Code Jump Tags: 已是最后一步",
+      2000
+    );
+  }
+
+  if (anchor?.kind === "switch") {
+    const workspaceRoot = active.workspaceRoot;
+    await endCurrentCodeTour();
+    startCodeTour(anchor.tour, inRange ? to : from, workspaceRoot, false, false);
+    return;
+  }
+  if (inRange) {
+    await moveCurrentCodeTourTo(to);
+  } else if (from !== active.step) {
+    await moveCurrentCodeTourTo(from);
+  }
+}
 export function registerPlayerCommands() {
   // This is a "private" command that's used exclusively
   // by the hover description for tour markers.
@@ -179,30 +235,16 @@ export function registerPlayerCommands() {
     endCurrentCodeTour
   );
 
+  // 气泡标题栏的按钮会把 CommentThread 传进来:那是「从这个气泡往下走」,不看光标。
+  // 快捷键 / 命令面板不带参数,从光标或侧边栏选中的标签起算。
   vscode.commands.registerCommand(
     `${EXTENSION_NAME}.previousTourStep`,
-    () => {
-      // 绑了快捷键之后必须防越界:原 moveCurrentCodeTourBackward 是裸 --step,
-      // 没有 activeTour 或已在第一步时直接提示,不动。
-      if (!store.activeTour) return;
-      if (store.activeTour.step <= 0) {
-        vscode.window.setStatusBarMessage("Code Jump Tags: 已是第一步", 2000);
-        return;
-      }
-      moveCurrentCodeTourBackward();
-    }
+    (thread?: unknown) => moveReading(-1, !!thread)
   );
 
   vscode.commands.registerCommand(
     `${EXTENSION_NAME}.nextTourStep`,
-    () => {
-      if (!store.activeTour) return;
-      if (store.activeTour.step >= store.activeTour.tour.steps.length - 1) {
-        vscode.window.setStatusBarMessage("Code Jump Tags: 已是最后一步", 2000);
-        return;
-      }
-      moveCurrentCodeTourForward();
-    }
+    (thread?: unknown) => moveReading(1, !!thread)
   );
 
   vscode.commands.registerCommand(`${EXTENSION_NAME}.resumeTour`, focusPlayer);

@@ -151,6 +151,18 @@ export async function moveCurrentCodeTourForward() {
   _onDidStartTour.fire([store.activeTour!.tour, store.activeTour!.step]);
 }
 
+// 顺读直接跳到第 step 步(起点可能是光标 / 侧边栏选中的标签,不一定是当前步)。
+// 往后走时照旧记一笔进度,和 moveCurrentCodeTourForward 一致。
+export async function moveCurrentCodeTourTo(step: number) {
+  if (step > store.activeTour!.step) {
+    await progress.update();
+  }
+
+  store.activeTour!.step = step;
+
+  _onDidStartTour.fire([store.activeTour!.tour, store.activeTour!.step]);
+}
+
 async function isCodeSwingWorkspace(uri: Uri) {
   const files = await workspace.findFiles("codeswing.json");
   return files && files.length > 0;
