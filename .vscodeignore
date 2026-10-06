@@ -22,3 +22,4 @@ vitest.config.ts
 webpack.config.js
 .vscode-test.mjs
 AGENTS.md
+.worktrees/**
