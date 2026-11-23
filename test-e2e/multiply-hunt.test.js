@@ -5,6 +5,7 @@ const assert = require("assert");
 const vscode = require("vscode");
 const path = require("path");
 const {
+  awaitEditorState,
   settle,
   resetWorkspace,
   openSample,
@@ -122,14 +123,33 @@ describe("增殖猎场", () => {
     assertNoMultiply(again, "关掉重开");
   });
 
-  it("G. 同一行两条随手私记抢位", async () => {
+  for (const placement of ["append", "prepend"]) it(`G. repeated marker is literal body (${placement})`, async () => {
     const editor = await openSample();
+    const clean = editor.document.getText();
     await writeNote(editor);
-    await moveCursor(editor, TARGET, lineText(editor, TARGET).length);
-    await typeText(`  //me: 第二条`);
-    await moveCursor(editor, AWAY, 0);
+    await awaitEditorState(() => inlineTagsOf(FILE).length === 1 && editor.document.getText() === clean, "G-initial-note-persisted", editor);
+    const original = inlineTagsOf(FILE)[0];
+    assert.ok(original);
     await moveCursor(editor, TARGET, 0);
-    assertNoMultiply(editor, "同行两条");
+    await awaitEditorState(() => lineText(editor, TARGET).includes(`//me: ${NOTE}`), "G-initial-expanded", editor);
+    const expanded = lineText(editor, TARGET);
+    const pos = placement === "append" ? expanded.length : expanded.indexOf("//me:");
+    await moveCursor(editor, TARGET, pos);
+    await typeText(placement === "append" ? "  //me: second" : "//me: new ");
+    const expected = placement === "append" ? `${NOTE}  //me: second` : `new //me: ${NOTE}`;
+    for (let i = 0; i < 3; i++) {
+      await moveCursor(editor, AWAY, 0);
+      await awaitEditorState(() => editor.document.getText() === clean && inlineTagsOf(FILE).length === 1 && inlineTagsOf(FILE)[0].note === expected, `G-${placement}-persisted-${i}`, editor);
+      assert.strictEqual(editor.document.getText(), clean, "private body must not leak into clean source");
+      const tags = inlineTagsOf(FILE);
+      assert.strictEqual(tags.length, 1);
+      assert.strictEqual(tags[0].id, original.id);
+      assert.strictEqual(tags[0].original, original.original);
+      assert.strictEqual(tags[0].note, expected);
+      await moveCursor(editor, TARGET, 0);
+      await awaitEditorState(() => lineText(editor, TARGET).includes(expected), `G-${placement}-expanded-${i}`, editor);
+      assert.ok(lineText(editor, TARGET).includes(expected));
+    }
   });
 
   // ★ 用户给的真实复现：点回有随手标签的那一行，一直按退格。

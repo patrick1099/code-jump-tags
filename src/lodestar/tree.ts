@@ -195,6 +195,10 @@ export function setInline(
   } else {
     delete found.node.inline;
     delete found.node.inlineMarker;
+    delete found.node.inlinePlacement;
+    delete found.node.inlineIndent;
+    delete found.node.inlineGap;
+    delete found.node.inlineOrder;
   }
   return true;
 }

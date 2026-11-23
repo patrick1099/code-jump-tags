@@ -24,8 +24,9 @@ async function readFileText(file: string): Promise<string | undefined> {
   const uri = Uri.joinPath(workspace.workspaceFolders[0].uri, file);
   try {
     const doc = await workspace.openTextDocument(uri);
-    const { canonicalText } = await import("./inlineNotes");
-    return canonicalText(doc);
+    const { canonicalText, ensureDocumentComments, reliableCanonicalText } = await import("./inlineNotes");
+    await ensureDocumentComments(doc);
+    return reliableCanonicalText(doc) ? canonicalText(doc) : undefined;
   } catch {
     return undefined;
   }
@@ -97,20 +98,87 @@ export function registerRecheckTriggers(context: ExtensionContext): void {
     })
   );
 
-  // 本编辑器自己的保存。文件监听器分不清「谁写的盘」——我们保存也会让它 onDidChange
-  // 触发一次。这里记下刚保存过的文件，好让下面的监听器把「自己写的」排除掉，只对真正
-  // 的外部改动作废「亲眼看见」的信任。
-  // 一次保存只对应一个监听事件，所以认领后立刻消费掉：同一文件的**下一次**变更就
-  // 又是「没看见的」了。时间窗只作兜底（保存后监听事件迟迟不来时别把它挂着）。
-  const ourSaves = new Map<string, number>();
-  const OUR_SAVE_WINDOW_MS = 1500;
+  // Notifications can precede didSave, repeat, or arrive long after a save.
+  // Remember the actual saved text instead of consuming a timed notification.
+  // Track tagged files even when their asynchronous edit handler has not yet
+  // finished marking witnessed at the moment the save is acknowledged.
+  const ourSaves = new Map<string, string>();
+  // A saved text can return to an earlier value (ABA). Give every save lifecycle
+  // a revision so an older async watcher cannot revoke a newer editor save.
+  const saveRevisions = new Map<string, number>();
+  const advanceSave = (f: string) => saveRevisions.set(f, (saveRevisions.get(f) ?? 0) + 1);
+  const saving = new Map<string, { done: Promise<void>; finish: () => void }>();
+  const fileOf = (doc: import("vscode").TextDocument) => workspace.workspaceFolders?.length
+    ? getRelativePath(workspace.workspaceFolders[0].uri.path, doc.uri.path) : undefined;
+  const remember = (doc: import("vscode").TextDocument) => {
+    const f = fileOf(doc);
+    if (f === undefined) return;
+    advanceSave(f);
+    if (collectTagsInFile(getStore(), f).some(t => !t.inline)) ourSaves.set(f, doc.getText());
+    else ourSaves.delete(f);
+  };
+  context.subscriptions.push(
+    workspace.onWillSaveTextDocument(e => {
+      const f = fileOf(e.document);
+      if (f === undefined) return;
+      advanceSave(f);
+      saving.get(f)?.finish();
+      let finish!: () => void;
+      const done = new Promise<void>(resolve => { finish = resolve; });
+      saving.set(f, { done, finish });
+    }),
+    workspace.onDidCloseTextDocument(doc => {
+      const f = fileOf(doc);
+      if (f !== undefined) {
+        advanceSave(f);
+        saving.get(f)?.finish();
+        saving.delete(f);
+      }
+    })
+  );
+
+  const savedTextMatches = async (uri: Uri, f: string): Promise<boolean> => {
+    const pending = saving.get(f);
+    if (pending) {
+      // Wait for the save acknowledgement, not for a guessed notification count.
+      // Failed saves have no didSave event; a timeout grants no trust.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([pending.done, new Promise<void>(resolve => {
+        timer = setTimeout(resolve, 5000);
+      })]);
+      if (timer) clearTimeout(timer);
+      if (saving.get(f) === pending) {
+        saving.delete(f);
+        return false;
+      }
+      if (saving.has(f)) return savedTextMatches(uri, f);
+    }
+    const expected = ourSaves.get(f);
+    if (expected === undefined) return false;
+    try {
+      const bytes = await workspace.fs.readFile(uri);
+      // A newer save superseded this observation while IO was pending.
+      if (ourSaves.get(f) !== expected) return savedTextMatches(uri, f);
+      const configured = workspace.getConfiguration("files", uri).get<string>("encoding", "utf8")
+        .replace(/^windows(\d+)$/, "windows-$1")
+        .replace(/^iso8859(\d+)$/, "iso-8859-$1")
+        .replace(/^koi8([ru])$/, "koi8-$1");
+      const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
+        : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be"
+        : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? "utf-8"
+        : ({ utf8bom: "utf-8", utf16le: "utf-16le", utf16be: "utf-16be", shiftjis: "shift_jis", eucjp: "euc-jp", euckr: "euc-kr", cp950: "big5", cp866: "ibm866" } as Record<string, string>)[configured] ?? configured;
+      return new TextDecoder(encoding, { fatal: true }).decode(bytes) === expected;
+    } catch { return false; }
+  };
 
   // save
   context.subscriptions.push(
     workspace.onDidSaveTextDocument(doc => {
       if (!workspace.workspaceFolders?.length) return;
       const f = getRelativePath(workspace.workspaceFolders[0].uri.path, doc.uri.path);
-      ourSaves.set(f, Date.now());
+      remember(doc);
+      saving.get(f)?.finish();
+      saving.delete(f);
       if (!on("save", false)) return;
       recheckFile(f);
     })
@@ -123,10 +191,15 @@ export function registerRecheckTriggers(context: ExtensionContext): void {
     const f = getRelativePath(workspace.workspaceFolders[0].uri.path, uri.path);
     if (isExcluded(f, excludePatterns())) return;
 
-    const savedAt = ourSaves.get(f);
-    const ours = savedAt !== undefined && Date.now() - savedAt < OUR_SAVE_WINDOW_MS;
-    if (savedAt !== undefined) ourSaves.delete(f); // 认领即消费
+    let ours: boolean, revision: number | undefined;
+    do {
+      revision = saveRevisions.get(f);
+      ours = await savedTextMatches(uri, f);
+      // Revalidate immediately before any destructive side effect. A didSave
+      // may run between the inner comparison and this await continuation.
+    } while (revision !== saveRevisions.get(f));
     if (!ours) {
+      ourSaves.delete(f);
       // 记下「这个文件刚被我们看不见的人改过」：紧接着 VS Code 会把这份外部内容
       // 载入 buffer 并触发文档变更事件，trackLineShifts 必须知道那不算「看见」。
       markExternalChange(f);

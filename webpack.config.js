@@ -1,6 +1,5 @@
 const path = require("path");
 const webpack = require("webpack");
-
 const config = {
   entry: "./src/extension.ts",
   devtool: "source-map",
@@ -55,6 +54,7 @@ const nodeConfig = {
 const webConfig = {
   ...config,
   target: 'webworker',
+  resolve: { ...config.resolve, fallback: { ...config.resolve.fallback, fs: false, module: false } },
   output: {
     path: path.resolve(__dirname, 'dist'),
     filename: 'extension-web.js',

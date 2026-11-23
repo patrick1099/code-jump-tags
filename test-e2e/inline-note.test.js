@@ -2,6 +2,7 @@ const assert = require("assert");
 const vscode = require("vscode");
 const {
   settle,
+  awaitEditorState,
   resetWorkspace,
   openSample,
   lineText,
@@ -54,6 +55,8 @@ describe("inline note —— 折叠/展开往返", () => {
 
     for (let i = 0; i < 6; i++) {
       await moveCursor(editor, TARGET, 0); // 进 -> 展开
+      await awaitEditorState(() => countMarkers(lineText(editor, TARGET)) === 1, `repeat-expand-${i + 1}`, editor);
+      console.log("REPEAT_EXPAND_OBSERVATION", JSON.stringify({ cycle: i + 1, source: editor.document.getText(), selection: editor.selection, visible: vscode.window.visibleTextEditors.includes(editor), closed: editor.document.isClosed, tags: (() => { try { return inlineTagsOf(FILE); } catch (error) { return { observationError: String(error) }; } })() }));
       const expanded = lineText(editor, TARGET);
       assert.strictEqual(
         countMarkers(expanded),

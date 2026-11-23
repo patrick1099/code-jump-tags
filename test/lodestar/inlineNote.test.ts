@@ -24,7 +24,7 @@ describe("findMarker", () => {
     expect(hit).toEqual({ start: "a(); // real ".length, marker: "//me:" });
   });
   it("无 marker 返回 null", () => {
-    expect(findMarker("int x = 1;", M)).toBeNull();
+    expect(findMarker("let x = 1;", M)).toBeNull();
   });
   it("并列同起点取更长 marker", () => {
     // 人为构造：两个 marker 同一起点
@@ -35,8 +35,8 @@ describe("findMarker", () => {
 
 describe("parseInlineNote", () => {
   it("行尾 marker：拆出保留缩进的 code 与 trim 的 note", () => {
-    expect(parseInlineNote("    int x = f();  //me: 会溢出", M)).toEqual({
-      code: "    int x = f();",
+    expect(parseInlineNote("    let x = f();  //me: 会溢出", M)).toEqual({
+      code: "    let x = f();",
       note: "会溢出",
       marker: "//me:"
     });
@@ -62,8 +62,8 @@ describe("parseInlineNote", () => {
 
 describe("stripInlineNote", () => {
   it("剥掉 marker 段，保留缩进；无 marker 原样", () => {
-    expect(stripInlineNote("    int x = f();  //me: 会溢出", M)).toBe("    int x = f();");
-    expect(stripInlineNote("    int x = f();", M)).toBe("    int x = f();");
+    expect(stripInlineNote("    let x = f();  //me: 会溢出", M)).toBe("    let x = f();");
+    expect(stripInlineNote("    let x = f();", M)).toBe("    let x = f();");
   });
 });
 
@@ -83,9 +83,9 @@ describe("stripInlineNotesFromText（锚匹配前的归一化）", () => {
 
 // ③ 的回归闸：展开态的行必须不再把该行上的标签判成失配。
 describe("展开态 + 失配（回归）", () => {
-  const clean = "int x = f();";
+  const clean = "let x = f();";
   const expanded = `${clean}  //me: 这里会溢出`;
-  const file = (line2: string) => `void g() {\n  ${line2}\n}\n`;
+  const file = (line2: string) => `function g() {\n  ${line2}\n}\n`;
 
   it("原文喂给 matchAnchor：正式标签被误判失配（记录病灶）", () => {
     const m = matchAnchor(file(expanded), 2, clean, clean);
@@ -108,7 +108,7 @@ describe("展开态 + 失配（回归）", () => {
 
 describe("toInlineText + 往返幂等", () => {
   it("展开格式", () => {
-    expect(toInlineText("int x = f();", "会溢出", "//me:")).toBe("int x = f();  //me: 会溢出");
+    expect(toInlineText("let x = f();", "会溢出", "//me:")).toBe("let x = f();  //me: 会溢出");
   });
   it("parse(toInlineText(...)) 还原 code/note/marker（对每个 m）", () => {
     for (const m of M) {

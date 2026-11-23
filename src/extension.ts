@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 import * as vscode from "vscode";
+import { configureCommentAssets } from "./lodestar/commentRanges";
 import { initializeApi } from "./api";
 import { initializeGitApi } from "./git";
 import { registerLiveShareModule } from "./liveShare";
@@ -91,6 +92,7 @@ class URIHandler implements vscode.UriHandler {
 }
 
 export async function activate(context: vscode.ExtensionContext) {
+  configureCommentAssets(async name => vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist", "grammars", name)));
   registerPlayerModule(context);
   registerRecheckTriggers(context);
   registerRecorderModule();

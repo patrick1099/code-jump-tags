@@ -17,7 +17,10 @@ function tagToStep(tag: TagNode): CodeTourStep {
   if (tag.notePosition) step.notePosition = tag.notePosition;
   if (tag.createdAt) step.createdAt = tag.createdAt;
   // 随手私记的标记要一路传到装饰层：它只画行尾小字，不画 gutter 的 ⌖，也不画失配的 ?。
-  if (tag.inline) step.inline = true;
+  if (tag.inline) {
+    step.inline = true;
+    if (tag.inlineGap) step.inlineGap = tag.inlineGap;
+  }
   return step;
 }
 

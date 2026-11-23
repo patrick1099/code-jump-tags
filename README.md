@@ -2,11 +2,8 @@
 
 [中文](https://github.com/patrick1099/code-jump-tags/blob/main/README.zh-CN.md) | **English**
 
-You are reverse-engineering an unfamiliar codebase, and by Thursday you have lost the five lines
-that actually mattered. Code Jump Tags pins a private, clickable note to a line, keeps the note on
-that line while the code moves around it, and lets you jump back from a tree or a copied link.
-
-It is not a guided tour. Nothing is written into the source, and nothing has to be shared.
+Put a note beside an unfamiliar line of code and jump back to it from the tag tree or a copied
+link. Code Jump Tags keeps the note with its line as you edit.
 
 ```
   src/protocol/parser.c
@@ -18,15 +15,14 @@ It is not a guided tour. Nothing is written into the source, and nothing has to 
  ? 46       return crc == read_u16(buf + n - 2);
 ```
 
-Line 41 carries two tags rendered above the line. Line 44 carries a scratch note that lives in the
-sidecar, not in the file. The `?` on line 46 means the line changed where the extension could not
-watch it, so the tag is flagged rather than silently pointing at the wrong code.
+Line 41 has two tags. Line 44 shows a folded scratch note stored alongside the source.
+The `?` on line 46 flags a tag whose line changed outside the editor.
 
 ## Getting started
 
 1. Install the extension.
 2. Open a folder or workspace in VS Code.
-3. Open the Code Jump Tags view in Explorer.
+3. Open Code Jump Tags from the Activity Bar.
 4. Click the plus button in the view title, or run `Code Jump Tags: Enter Tag Edit Mode` from the
    command palette.
 5. Click the gutter `+` beside a line and enter your note.
@@ -39,13 +35,11 @@ Tags are stored in `.code-jump-tags/store.json` inside the current workspace. If
 
 - Several tags can share one line. Every `+` click adds another; they render side by side above the
   line as `⌖ A | ⌖ B`, and the line's hover lists them all.
-- Scratch notes: type `//me: something` at the end of a line and it folds away the moment your
-  cursor leaves. The marker text disappears from the buffer and the note lives in the sidecar, so it
-  never reaches your commits. Put the cursor back and it expands again for editing.
+- Write a scratch note in a supported comment and move the cursor away to fold it into a label.
 - Tags follow their code. Rename a variable, cut and paste the line, edit in place: the tag stays on
   the line you meant.
 - Tags flag themselves as **suspect** when the file changed behind the extension's back.
-- Folders in the Explorer view, nested to any depth, with drag and drop and reordering.
+- Group tags in nested folders. Drag to move or reorder them.
 - Copy a tag or a whole folder as `vscode://` links.
 - Deletions go to a recoverable trash list.
 
@@ -56,15 +50,25 @@ Tags are stored in `.code-jump-tags/store.json` inside the current workspace. If
 Click the tag's own short note above the line, or its `✎` in the gutter hover, or rename it from the
 tree. The edit bubble lets you save, cancel, or delete.
 
-### Scratch notes (`//me:`)
+### Scratch notes
+Write `//me: check this` at the end of a line, or use `/*me: check this */` in languages that
+support block notes. A block can span multiple lines. The default marker includes the colon.
 
-For a thought you want next to the code but out of the repo. To delete one, expand it and clear the
-text after the marker, then move the cursor off the line; it goes to the trash and can be restored.
+A block in the middle of a line folds into a label at the same spot in the editor. When the
+surrounding code still matches, it opens there again. Move the cursor away, let the note fold,
+then save. If the note was the only edit and folding restores the original bytes, the source
+file has no Git diff. Saving with a note still expanded writes the comment to the file.
+Folding can also remove pre-existing separator spaces, and an added final newline may remain.
 
-Scratch notes deliberately stay out of your way: no gutter marker, no suspect marker, and no sidebar
-entry by default. Turn on `codeJumpTags.inlineNote.showSummaryGroup` for a read-only summary group at
-the top of the tree. The marker token is configurable, and the comment prefix follows the file's
-language (`//`, `#`, `--`, and so on).
+Enable `codeJumpTags.inlineNote.experimentalCommentAppearance` for comment-style labels. By
+default the labels show text without comment markers. For SQLite, set
+`codeJumpTags.inlineNote.sqlDialect` to `"sqlite"` to use `--me:` and `/*me: */`.
+[Scratch-note language coverage](https://github.com/patrick1099/code-jump-tags/blob/main/docs/INLINE_NOTE_LANGUAGE_SCOPE.md)
+
+A scratch note does not get a gutter marker. Hiding its folder hides the label in the editor.
+Enable `codeJumpTags.inlineNote.showSummaryGroup` to find it in the sidebar. Jumping to it from
+that group temporarily reveals the label. To delete a note, expand it, erase the text after the
+marker and move the cursor away. The note goes to the trash.
 
 ### When a tag loses its line
 
@@ -93,8 +97,10 @@ link. `Copy Folder Links` copies every link inside a folder.
 | `codeJumpTags.showMarkers` | `true` | Show or hide gutter markers for tagged lines. |
 | `codeJumpTags.confirmDelete` | `true` | Ask before deleting tags or folders. The delete dialog can turn this off. |
 | `codeJumpTags.exclude` | see below | Globs that take no part in tagging: no scratch-note folding, no suspect re-checks. |
-| `codeJumpTags.inlineNote.enabled` | `true` | Enable scratch notes (`//me:` at end of line). |
-| `codeJumpTags.inlineNote.markers` | `["me:"]` | Tokens that follow the line-comment prefix. Add `"?"` to also accept `//?`. |
+| `codeJumpTags.inlineNote.enabled` | `true` | Enable scratch notes in supported comments. |
+| `codeJumpTags.inlineNote.markers` | `["me:"]` | Tokens that follow a supported comment opener. Add `"?"` to also accept `//?`. |
+| `codeJumpTags.inlineNote.sqlDialect` | `"off"` | Use `"sqlite"` for SQLite `--me:` and `/*me: */` notes; other SQL dialects remain disabled. |
+| `codeJumpTags.inlineNote.experimentalCommentAppearance` | `false` | Show comment-style labels for folded scratch notes. |
 | `codeJumpTags.inlineNote.showSummaryGroup` | `false` | Show a read-only `💬 随手` group at the top of the tree collecting every scratch note. |
 | `codeJumpTags.recheckOn.open` | `true` | Re-check the file's tags when you open or switch to it. |
 | `codeJumpTags.recheckOn.focus` | `true` | Re-check when the window regains focus. |
@@ -107,10 +113,8 @@ link. `Copy Folder Links` copies every link inside a folder.
 
 ## Storage format
 
-The workspace data file is `.code-jump-tags/store.json`: a tree of folders and tags plus a small
-trash list. Commit it if the notes are meant to be shared, or ignore it if the tags are personal.
-Scratch notes in particular are meant to stay out of commits, so keeping `.code-jump-tags/`
-untracked is the usual choice.
+The workspace data file `.code-jump-tags/store.json` holds folders, tags and the trash list.
+Keep `.code-jump-tags/` out of version control if you want the notes to stay private.
 
 ## Development
 

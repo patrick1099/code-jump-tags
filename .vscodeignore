@@ -23,3 +23,11 @@ webpack.config.js
 .vscode-test.mjs
 AGENTS.md
 .worktrees/**
+
+test-adapter/**
+
+research/**
+
+scripts/**
+
+third_party/**

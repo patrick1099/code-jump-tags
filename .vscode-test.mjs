@@ -5,6 +5,7 @@ import { defineConfig } from "@vscode/test-cli";
 // 只有这里能真的敲键、移光标、读回 buffer 与 sidecar。
 export default defineConfig({
   label: "e2e",
+  ...(process.env.VSCODE_EXECUTABLE_PATH ? { useInstallation: { fromPath: process.env.VSCODE_EXECUTABLE_PATH } } : {}),
   files: "test-e2e/**/*.test.js",
   workspaceFolder: "./test-e2e/fixture",
   launchArgs: ["--disable-extensions"],

@@ -39,7 +39,10 @@ async function resetWorkspace() {
     "workbench.action.revertAndCloseActiveEditor"
   );
   await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-  await settle(300);
+  // Drain the decorator's 800ms debounced save before resetting persistence.
+  // Removing store.json alone does not clear the extension's in-memory cache:
+  // the production watcher deliberately listens only to create/change.
+  await settle(1100);
 
   fs.writeFileSync(path.join(wsRoot(), "sample.js"), FIXTURE_SOURCE, "utf8");
   // 用例自己造出来的临时目录/文件一并清掉
@@ -58,6 +61,13 @@ async function resetWorkspace() {
       // 每个用例写的都是自己的路径，残留不会互相污染。
     }
   }
+  const storeDir = path.join(wsRoot(), ".code-jump-tags");
+  fs.mkdirSync(storeDir, { recursive: true });
+  fs.writeFileSync(path.join(storeDir, "store.json"), JSON.stringify({ version: 1, tree: [] }));
+  // Use the public, awaitable reload command rather than adding a test-only
+  // production hook or relying on watcher timing. Each test reuses sample.js,
+  // so filtering tags by filename cannot isolate cases without this reset.
+  await vscode.commands.executeCommand("codeJumpTags.reloadStore");
   await settle(300);
 }
 
@@ -84,7 +94,9 @@ async function moveCursor(editor, line0, char = 0) {
 // 走 VS Code 的 `type` 命令而不是 editor.edit：这是真实键入走的那条路，
 // 逐字符触发 onDidChangeTextDocument + selection 变化。
 async function typeText(text) {
-  for (const ch of text) {
+  // Enter is one editor input; do not type CR and LF as two separate keys.
+  // VS Code inserts the document's configured EOL for the newline command.
+  for (const ch of text.replace(/\r\n/g, "\n")) {
     await vscode.commands.executeCommand("type", { text: ch });
   }
   await settle(400);
@@ -117,12 +129,30 @@ function allTags(store) {
 
 const inlineTags = store => allTags(store).filter(t => t.inline === true);
 
-// 只数「这个文件上的」随手标签。扩展的 store 有内存缓存，删掉磁盘上的 store.json
-// 并不能重置它，跨用例的标签会累积——数全局总数会被别的用例残留带偏（且随用例执行
-// 顺序变化而时红时绿）。
+// 只数「这个文件上的」随手标签，避免同一用例里其它文件的标签混入断言。
+// resetWorkspace 通过公开 reloadStore 命令同时重置磁盘和内存状态。
 const inlineTagsOf = rel => inlineTags(readStore()).filter(t => t.file === rel);
 
+async function awaitEditorState(predicate, label, editor) {
+  const start = Date.now();
+  let parseRetries = 0;
+  // The external sidecar write is asynchronous and not an atomic rename. A
+  // transient incomplete JSON read is a pending observation, not false success.
+  // Keep the same 5s bound and rethrow a persistent parse failure at timeout.
+  const observe = () => {
+    try { return predicate(); }
+    catch (error) {
+      if (!(error instanceof SyntaxError) || Date.now() - start >= 5000) throw error;
+      parseRetries++; return false;
+    }
+  };
+  let matched = observe();
+  while (!matched && Date.now() - start < 5000) { await sleep(50); matched = observe(); }
+  if (Date.now() - start > 50 || !matched || parseRetries) console.log("EDITOR_STATE_WAIT", JSON.stringify({label, elapsedMs:Date.now()-start, matched, parseRetries, source:editor.document.getText(), selection:editor.selection, closed:editor.document.isClosed, visible:vscode.window.visibleTextEditors.includes(editor)}));
+}
+
 module.exports = {
+  awaitEditorState,
   sleep,
   settle,
   resetWorkspace,

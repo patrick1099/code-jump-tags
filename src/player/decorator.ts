@@ -1,3 +1,4 @@
+import { getRelativePath } from "../utils";
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
@@ -17,7 +18,8 @@ import { CodeTour, CodeTourStep, CodeTourStepTuple, store } from "../store";
 import { getSuspect } from "../lodestar/suspect";
 import { getStepFileUri, getWorkspaceUri } from "../utils";
 import { lineLensTitles } from "./lensTitles";
-import { canonicalText } from "./inlineNotes";
+import { inlineGapColumn, inlineNoteDisplay } from "../lodestar/inlineNote";
+import { canonicalText, trackInlineNoteEdit, reliableCanonicalText, ensureDocumentComments, expandedInlineNoteIds, onInlineNotePresentationChange } from "./inlineNotes";
 import { recentlyExternal } from "./externalWatch";
 
 const DISABLED_SCHEMES = [FS_SCHEME_CONTENT, "comment"];
@@ -84,6 +86,7 @@ export async function getTourSteps(
     )
   );
 
+  await ensureDocumentComments(document);
   const contents = document.getText();
   // 锚匹配一律用归一化文本：展开态的行带着 `//me: 私记`，拿原文去比身份锚会把该行上
   // 的标签（含并存的正式标签）判成失配，而失配行在下面会被 `continue` 掉——行尾小字
@@ -131,6 +134,8 @@ export async function updateDecorations(
   }
 
   store.activeEditorSteps = await getTourSteps(editor.document);
+  // A parser await can outlive the editor that requested a presentation refresh.
+  if (editor.document.isClosed || !vscode.window.visibleTextEditors.includes(editor)) return;
   if (store.activeEditorSteps.length === 0) {
     return clearDecorations(editor);
   }
@@ -149,6 +154,7 @@ export async function updateDecorations(
     { createdAt: string; id: string; md: string }[]
   >();
 
+  const expandedIds = expandedInlineNoteIds(editor.document);
   for (const [tour, step, , line] of store.activeEditorSteps!) {
     if (line === undefined || line === null || line >= editor.document.lineCount) {
       continue;
@@ -159,17 +165,22 @@ export async function updateDecorations(
     const full = (step.description || "").trim();
     const note = full.split(/\r?\n/)[0];
 
-    // 随手私记只画行尾那条小字 —— 不画 gutter 的 ⌖ 标记，也不画失配的 ? 标记。
-    // 它是行尾的一次性便条，不该占用「这一行有正式标签」的视觉语汇；失配对它也没有
-    // triage 意义（同理它已被排除在侧边栏的「待处理」分组之外）。
+    // Private notes render in the editor without a gutter or suspect marker.
     if (step.inline) {
-      if (note) {
-        const endCol = editor.document.lineAt(line).text.length;
+      // Raw editable text already represents this exact note, not other tags on its row.
+      if (step.id && expandedIds.has(step.id)) continue;
+      const sourceLine = editor.document.lineAt(line).text;
+      const column = inlineGapColumn(sourceLine, step.inlineGap);
+      const experimental = vscode.workspace.getConfiguration("codeJumpTags").get<boolean>("inlineNote.experimentalCommentAppearance", false);
+      const display = inlineNoteDisplay(step.description || "", experimental, column !== undefined);
+      if (display.text) {
+        const position = column ?? sourceLine.length;
         inlineDecorations.push({
-          range: new vscode.Range(line, endCol, line, endCol),
+          range: new vscode.Range(line, position, line, position),
+          hoverMessage: new vscode.MarkdownString().appendCodeblock(display.hover),
           renderOptions: {
             after: {
-              contentText: `    ${note}`,
+              contentText: column === undefined ? "    " + display.text : " " + display.text + " ",
               color: new vscode.ThemeColor("editorCodeLens.foreground"),
               fontStyle: "italic"
             }
@@ -293,6 +304,11 @@ const debouncedSaveStore = debounce(800, () => {
 // re-derive the tours so BOTH markers paint from the same updated line (and the
 // new position persists, fixing the marker jumping back on reload).
 async function trackLineShifts(e: vscode.TextDocumentChangeEvent) {
+  if (trackInlineNoteEdit(e)) {
+    rebuildTours();
+    debouncedSaveStore();
+    return;
+  }
   if (!store.showMarkers || DISABLED_SCHEMES.includes(e.document.uri.scheme)) {
     return;
   }
@@ -306,6 +322,23 @@ async function trackLineShifts(e: vscode.TextDocumentChangeEvent) {
     endChar: c.range.end.character,
     delta: (c.text.match(/\n/g)?.length ?? 0) - (c.range.end.line - c.range.start.line)
   }));
+  // A pending/error parse cannot authorize anchor text refresh. Still follow
+  // every tag's row, including hidden/private tags, without copying note text.
+  if (!reliableCanonicalText(e.document)) {
+    const root = vscode.workspace.workspaceFolders?.[0];
+    if (root) {
+      const file = getRelativePath(root.uri.path, e.document.uri.path);
+      const visit = (nodes: import("../lodestar/types").TreeNode[]) => {
+        for (const node of nodes) {
+          if (node.type === "folder") visit(node.children);
+          else if (node.file === file) node.line = Math.max(1, shiftedLine(node.line - 1, edits) + 1);
+        }
+      };
+      visit(getStore().tree);
+      rebuildTours(); debouncedSaveStore();
+    }
+    return;
+  }
   // RC3: a pure same-line edit (no lines added/removed) doesn't move any tag,
   // but it DOES change the edited line's text — refresh those tags' anchors so
   // they never go stale and prime a wrong fuzzy jump on the next structural
@@ -482,7 +515,16 @@ class TagCodeLensProvider implements vscode.CodeLensProvider {
   }
 }
 
+let inlinePresentationSubscription: { dispose(): void } | undefined;
+
 export async function registerDecorators() {
+  inlinePresentationSubscription?.dispose();
+  inlinePresentationSubscription = onInlineNotePresentationChange(doc => {
+    if (doc.isClosed) return;
+    for (const editor of vscode.window.visibleTextEditors) {
+      if (!editor.document.isClosed && editor.document === doc) void updateDecorations(editor);
+    }
+  });
   vscode.languages.registerCodeLensProvider("*", new TagCodeLensProvider());
 
   // Render markers as soon as an editor becomes active (e.g. opening a file), so
@@ -497,6 +539,10 @@ export async function registerDecorators() {
     if (vscode.window.activeTextEditor) {
       updateDecorations(vscode.window.activeTextEditor);
     }
+  });
+
+  vscode.workspace.onDidChangeConfiguration(e => {
+    if (e.affectsConfiguration("codeJumpTags.inlineNote.experimentalCommentAppearance") && vscode.window.activeTextEditor) updateDecorations(vscode.window.activeTextEditor);
   });
 
   // Track edits so a tag's note follows its code (and its gutter icon) instead of

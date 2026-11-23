@@ -8,16 +8,40 @@ import {
   createEmptyStore,
   migrateLooseTags,
   newFolderId,
-  parse,
   serialize
 } from "./tree";
 import { backfillAnchorText, backfillOriginal } from "./relocate";
 import { LodestarStore } from "./types";
 
 let cache: LodestarStore = createEmptyStore();
-// 最近一次 saveStore 写出去的内容。store.json watcher 靠它做自触发守卫:外部
-// (命令行工具)改写内容与它不同才重载;saveStore 自己写的那份原样读回来直接跳过。
-let lastSavedContents: string | undefined;
+// Compare watcher reads with the last accepted disk snapshot, including external restores.
+let lastDiskContents: string | undefined;
+let loaded = false;
+let pendingWrites = 0;
+let storeRevision = 0;
+let writeQueue: Promise<void> = Promise.resolve();
+
+// tree.parse intentionally falls back to an empty store for unknown schemas.
+// A live reload must instead reject an incomplete/invalid snapshot without
+// replacing the user's in-memory notes.
+function parseSnapshot(contents: string): LodestarStore {
+  const data = JSON.parse(contents);
+  if (!data || data.version !== 1 || !Array.isArray(data.tree)) {
+    throw new Error("Invalid store snapshot");
+  }
+  return data as LodestarStore;
+}
+
+function acceptSnapshot(next: LodestarStore, contents: string): void {
+  lastDiskContents = contents;
+  cache = next;
+  loaded = true;
+  storeRevision++;
+  migrateLooseTags(cache, newFolderId);
+  backfillAnchorText(cache);
+  backfillOriginal(cache);
+  rebuildTours();
+}
 
 function workspaceRootUri(): Uri {
   return workspace.workspaceFolders![0].uri;
@@ -40,27 +64,29 @@ export function getWorkspaceId(): string {
 const LEGACY_STORE_DIRECTORY = ".lodestar";
 
 export async function loadStore(): Promise<void> {
+  await writeQueue;
+  const revision = storeRevision;
   try {
     const bytes = await workspace.fs.readFile(storeFileUri());
-    cache = parse(new TextDecoder().decode(bytes));
+    const contents = new TextDecoder().decode(bytes);
+    const next = parseSnapshot(contents);
+    if (revision === storeRevision && pendingWrites === 0) acceptSnapshot(next, contents);
   } catch {
+    // Missing or temporarily truncated files must not clear an existing cache.
+    // Legacy migration is only a startup fallback, not a live reload fallback.
+    if (loaded || revision !== storeRevision || pendingWrites !== 0) return;
     try {
-      const legacy = Uri.joinPath(
-        workspaceRootUri(),
-        LEGACY_STORE_DIRECTORY,
-        STORE_FILE
-      );
+      const legacy = Uri.joinPath(workspaceRootUri(), LEGACY_STORE_DIRECTORY, STORE_FILE);
       const bytes = await workspace.fs.readFile(legacy);
-      cache = parse(new TextDecoder().decode(bytes));
-      await saveStore(); // copy into the new .code-jump-tags/ location
+      const contents = new TextDecoder().decode(bytes);
+      const next = parseSnapshot(contents);
+      if (revision !== storeRevision || pendingWrites !== 0) return;
+      acceptSnapshot(next, contents);
+      await saveStore();
     } catch {
-      cache = createEmptyStore();
+      // The initial empty cache is already valid; preserve it on failed reads.
     }
   }
-  migrateLooseTags(cache, newFolderId);
-  backfillAnchorText(cache);
-  backfillOriginal(cache);
-  rebuildTours();
 }
 
 export function rebuildTours(): void {
@@ -79,17 +105,42 @@ export function rebuildTours(): void {
 
 // Persist the current cache, then refresh the derived runtime tours.
 export async function saveStore(): Promise<void> {
-  const dir = Uri.joinPath(workspaceRootUri(), STORE_DIRECTORY);
-  try {
+  pendingWrites++;
+  storeRevision++;
+  const write = writeQueue.then(async () => {
+    const dir = Uri.joinPath(workspaceRootUri(), STORE_DIRECTORY);
     await workspace.fs.createDirectory(dir);
-  } catch {
-    /* already exists */
+    // Capture when this serialized write starts, not when it was queued.
+    const contents = serialize(cache);
+    await workspace.fs.writeFile(storeFileUri(), new TextEncoder().encode(contents));
+    lastDiskContents = contents;
+    loaded = true;
+    rebuildTours();
+  });
+  writeQueue = write.catch(() => {});
+  try {
+    await write;
+  } finally {
+    pendingWrites--;
+    // An external change may have arrived while our own writes were pending.
+    if (pendingWrites === 0) await reloadFromWatcher();
   }
-  const contents = serialize(cache);
-  lastSavedContents = contents;
-  const bytes = new TextEncoder().encode(contents);
-  await workspace.fs.writeFile(storeFileUri(), bytes);
-  rebuildTours();
+}
+
+async function reloadFromWatcher(): Promise<void> {
+  if (pendingWrites !== 0) return;
+  const revision = storeRevision;
+  try {
+    const bytes = await workspace.fs.readFile(storeFileUri());
+    if (pendingWrites !== 0 || revision !== storeRevision) return;
+    const contents = new TextDecoder().decode(bytes);
+    if (contents === lastDiskContents) return;
+    // Validate and apply this exact read. Re-reading via loadStore could observe
+    // a different (including truncated) file between these two awaits.
+    acceptSnapshot(parseSnapshot(contents), contents);
+  } catch {
+    // Invalid, deleted or temporarily unavailable files preserve the live cache.
+  }
 }
 
 // 监听 <工作区根>/.code-jump-tags/store.json 的 create/change,让命令行工具在外部
@@ -102,17 +153,7 @@ export function registerStoreWatcher(context: ExtensionContext): void {
     `${STORE_DIRECTORY}/${STORE_FILE}`
   );
   const watcher = workspace.createFileSystemWatcher(pattern);
-  const reload = async () => {
-    try {
-      const bytes = await workspace.fs.readFile(storeFileUri());
-      const contents = new TextDecoder().decode(bytes);
-      if (contents === lastSavedContents) return;
-      await loadStore();
-    } catch {
-      // 文件可能被瞬时占用/删除,忽略本轮,下个事件会再来
-    }
-  };
-  watcher.onDidCreate(reload);
-  watcher.onDidChange(reload);
+  watcher.onDidCreate(reloadFromWatcher);
+  watcher.onDidChange(reloadFromWatcher);
   context.subscriptions.push(watcher);
 }

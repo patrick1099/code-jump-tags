@@ -98,7 +98,7 @@
         "codeJumpTags.inlineNote.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "启用「随手」行内注释：在代码行尾附加 marker(如 me:)写下一句话,光标离开该行时自动折叠为标签,光标进入时自动展开回文本。"
+          "description": "启用随手私记折叠/展开。使用固定语法资源识别真实注释；普通字符串和 include 可继续处理。语法缺失、错误或不确定的源转译保留原文。支持缺口见 README。"
         },
         "codeJumpTags.inlineNote.markers": {
           "type": "array",
@@ -108,7 +108,19 @@
           "default": [
             "me:"
           ],
-          "description": "跟在行注释符后的 token,自带标点,如 me:、?。"
+          "description": "跟在注释前缀后的 token，如 me:、?。仅在已验证的真实注释范围内自动处理。"
+        },
+        "codeJumpTags.inlineNote.sqlDialect": {
+          "type": "string",
+          "enum": ["off", "sqlite"],
+          "default": "off",
+          "enumDescriptions": ["保留 SQL 原文，暂不转换私记。", "按 SQLite 规则识别 SQL 私记。"],
+          "description": "SQL 私记使用的方言。SQLite 支持 --me: 与 /*me: */；其他 SQL 方言请保持关闭。"
+        },
+        "codeJumpTags.inlineNote.experimentalCommentAppearance": {
+          "type": "boolean",
+          "default": false,
+          "description": "Experimental: display collapsed private notes as comments. Changes decorations only; raw text and editing remain unchanged."
         },
         "codeJumpTags.inlineNote.showSummaryGroup": {
           "type": "boolean",
@@ -745,14 +757,26 @@
     ]
   },
   "dependencies": {
+    "@lumis-sh/wasm-dockerfile": "0.26.5",
+    "@lumis-sh/wasm-lua": "0.26.5",
+    "@lumis-sh/wasm-perl": "0.26.9",
+    "@lumis-sh/wasm-r": "0.26.5",
+    "@tree-sitter-grammars/tree-sitter-yaml": "0.7.1",
     "@types/jexl": "^2.2.0",
+    "@vscode/tree-sitter-wasm": "0.3.1",
     "axios": "^0.21.4",
+    "coffeescript": "2.7.1",
     "jexl": "^2.3.0",
+    "jsonc-parser": "3.3.1",
     "mobx": "^5.14.2",
     "os-browserify": "0.3.0",
     "path-browserify": "1.0.1",
     "throttle-debounce": "^3.0.1",
-    "vsls": "^1.0.2532"
+    "tree-sitter-c": "0.24.1",
+    "tree-sitter-haskell": "0.23.1",
+    "tree-sitter-wasms": "0.1.13",
+    "vsls": "^1.0.2532",
+    "web-tree-sitter": "0.25.10"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -768,18 +792,25 @@
     "ts-loader": "^9.4.2",
     "typescript": "^4.9.5",
     "vitest": "^2.1.0",
+    "wabt": "1.0.39",
     "webpack": "^5.75.0",
     "webpack-cli": "^5.0.1",
     "webpack-merge": "^5.8.0"
   },
   "scripts": {
-    "build": "webpack --mode production",
+    "build": "node scripts/prepare-grammar-assets.cjs && webpack --mode production",
     "vscode:prepublish": "npm run build",
-    "watch": "webpack --mode development --watch",
+    "watch": "node scripts/prepare-grammar-assets.cjs && webpack --mode development --watch",
     "package": "vsce package",
     "test:unit": "vitest run",
+    "test:adapter": "node test-adapter/inline-notes.cjs",
+    "test:recheck": "node test-adapter/recheck.cjs",
+    "test:e2e:serial": "vscode-test --config test-e2e/serial-host.config.mjs",
     "pretest:e2e": "node -e \"require('fs').rmSync('test-e2e/fixture/.code-jump-tags',{recursive:true,force:true})\"",
-    "test:e2e": "npm run build && vscode-test"
+    "test:e2e": "npm run build && vscode-test",
+    "test:bundled": "node test-adapter/bundled-comments.cjs",
+    "pretest:unit": "node scripts/prepare-grammar-assets.cjs",
+    "pretest:adapter": "node scripts/prepare-grammar-assets.cjs"
   },
   "prettier": {
     "arrowParens": "avoid",

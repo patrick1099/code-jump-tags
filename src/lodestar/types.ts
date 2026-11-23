@@ -1,5 +1,10 @@
 // Lodestar on-disk model. No `vscode` import — keep this pure/testable.
 
+export interface InlineGap {
+  left: string;
+  right: string;
+}
+
 export interface TagNode {
   type: "tag";
   id: string;
@@ -13,6 +18,10 @@ export interface TagNode {
   createdAt: string;   // ISO timestamp
   notePosition?: "above" | "end"; // per-tag note placement; unset => "above"
   inline?: boolean;      // true = 一条 inline note：默认不进主树，光标进入展开成文本
+  inlineOrder?: number; // Relative source order for multiple notes on one anchor.
+  inlinePlacement?: "before" | "after"; // Exclusive rows re-expand next to the code anchor.
+  inlineIndent?: string;
+  inlineGap?: InlineGap;
   inlineMarker?: string; // 该 inline note 折叠时命中的完整 marker（如 "//me:"），仅回展用
 
   // 「这一行的现内容(text)是我们在编辑器里亲眼看着它变成这样的」。
