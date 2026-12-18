@@ -4,27 +4,17 @@
 
 在代码旁记下当时的想法，以后从标签树或复制的链接跳回原处。Code Jump Tags 会让批注跟着代码行移动。
 
-```
-  src/protocol/parser.c
-   41   ⌖ 入口在这  |  ⌖ 这里的顺序要再看
-   42   static int parse_frame(const uint8_t *buf, size_t n)
-   43   {
-   44       if (!buf) return -1;                        💬 为什么不用 assert?
-   45       uint16_t crc = crc16(buf, n - 2);
- ? 46       return crc == read_u16(buf + n - 2);
-```
-
-第 41 行挂了两条标签。第 44 行显示已经收起的私记，正文保存在工作区的标签文件里。
-第 46 行的 `?` 表示这一行在编辑器之外改过，标签需要复核。
-
 ## 上手
 
-1. 装上插件。
-2. 在 VS Code 里打开一个文件夹或工作区。
-3. 从活动栏打开 Code Jump Tags。
-4. 点视图标题栏的加号，或者从命令面板运行 `Code Jump Tags: Enter Tag Edit Mode`。
-5. 点目标行左边空白处的 `+`，写下批注。
-6. 从树里、行内悬浮框里或复制出来的链接点回该处代码。
+```sh
+code --install-extension patrick1099.code-jump-tags
+```
+
+1. 在 VS Code 里打开一个文件夹或工作区。
+2. 从活动栏打开 Code Jump Tags。
+3. 点视图标题栏的加号，或者从命令面板运行 `Code Jump Tags: Enter Tag Edit Mode`。
+4. 点目标行左边空白处的 `+`，写下批注。
+5. 从树里、行内悬浮框里或复制出来的链接点回该处代码。
 
 标签存在当前工作区的 `.code-jump-tags/store.json`。若存在旧的 `.lodestar` 目录，加载时自动迁移。
 
@@ -41,13 +31,37 @@
 
 ## 常用操作
 
+### 添加标签
+
+进入标签编辑模式，点行号旁的 `+`，写下批注并点击「添加标签」。
+批注会出现在代码上方，也能从标签树里找到。
+
+![在代码行旁添加标签](images/demo-add-tag.gif)
+
 ### 改一条标签
 
 点该标签在行上方的短批注，或点它在悬浮框里的 `✎`，或从树里重命名。编辑气泡里可以保存、取消或删除。
 
+### 按文件夹顺读
+
+点文件夹旁的播放按钮，按顺序阅读其中的标签。`Alt+]` 跳到下一条，`Alt+[` 回到上一条，
+一条阅读路线可以跨越多个源码文件。
+
+![按阅读路线跨文件跳转](images/demo-read-folder.gif)
+
+### 手动选点后继续顺读
+
+顺读途中点到另一条标签，再按 `Alt+]`，就会从你刚选中的标签继续走下一步。
+
+![手动选中标签后继续顺读](images/demo-resume-reading.gif)
+
 ### 随手私记
 行尾可以写 `//me: 稍后再看`。支持块私记的语言也可以写 `/*me: 稍后再看 */`，正文可跨多行。
 默认标记里的冒号要写上。
+
+移开光标就会收起，回到这一行可以继续编辑。想让私记留在源码之外，等它收起后再保存。
+
+![写入、收起并重新展开随手私记](images/demo-scratch-note.gif)
 
 块私记写在一行代码中间时，收起后会在原位置显示标签。周围代码仍匹配时，回到该行会原位展开。
 要让私记避开源码提交，先移开光标，等它收起后再保存。如果私记是唯一改动，且收起后恢复了原字节，
@@ -55,7 +69,7 @@
 
 想让标签显示成注释样式，可以打开 `codeJumpTags.inlineNote.experimentalCommentAppearance`。
 SQLite 需要将 `codeJumpTags.inlineNote.sqlDialect` 设为 `"sqlite"`，再用 `--me:` 或 `/*me: */`。
-[私记语言范围](https://github.com/patrick1099/code-jump-tags/blob/main/docs/INLINE_NOTE_LANGUAGE_SCOPE.md)
+[私记语言范围](docs/INLINE_NOTE_LANGUAGE_SCOPE.md)
 
 随手私记没有行号栏图标。隐藏所在文件夹会隐藏编辑器里的私记标签。打开
 `codeJumpTags.inlineNote.showSummaryGroup` 后，可从侧边栏汇总组跳转并临时显示它。
@@ -77,6 +91,11 @@ SQLite 需要将 `codeJumpTags.inlineNote.sqlDialect` 设为 `"sqlite"`，再用
 
 `Copy as Link` 生成一条 Markdown 链接，背后是 `vscode://patrick1099.code-jump-tags/goto` 深链。
 `Copy Folder Links` 复制某个文件夹里的全部链接。
+
+![复制整组链接到笔记，再跳回源码](images/demo-copy-links.gif)
+
+[完整 48 秒演示（MP4）](https://github.com/patrick1099/code-jump-tags/blob/main/images/demo-0.9.7.mp4)。
+以上片段均在 VS Code 中使用 Code Jump Tags 0.9.7 实机采集。
 
 ## 设置
 

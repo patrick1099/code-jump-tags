@@ -5,28 +5,18 @@
 Put a note beside an unfamiliar line of code and jump back to it from the tag tree or a copied
 link. Code Jump Tags keeps the note with its line as you edit.
 
-```
-  src/protocol/parser.c
-   41   ⌖ entry point  |  ⌖ check ordering here
-   42   static int parse_frame(const uint8_t *buf, size_t n)
-   43   {
-   44       if (!buf) return -1;                        💬 why not assert here?
-   45       uint16_t crc = crc16(buf, n - 2);
- ? 46       return crc == read_u16(buf + n - 2);
-```
-
-Line 41 has two tags. Line 44 shows a folded scratch note stored alongside the source.
-The `?` on line 46 flags a tag whose line changed outside the editor.
-
 ## Getting started
 
-1. Install the extension.
-2. Open a folder or workspace in VS Code.
-3. Open Code Jump Tags from the Activity Bar.
-4. Click the plus button in the view title, or run `Code Jump Tags: Enter Tag Edit Mode` from the
+```sh
+code --install-extension patrick1099.code-jump-tags
+```
+
+1. Open a folder or workspace in VS Code.
+2. Open Code Jump Tags from the Activity Bar.
+3. Click the plus button in the view title, or run `Code Jump Tags: Enter Tag Edit Mode` from the
    command palette.
-5. Click the gutter `+` beside a line and enter your note.
-6. Click a tag in the tree, in the gutter hover, or in a copied link to jump back.
+4. Click the gutter `+` beside a line and enter your note.
+5. Click a tag in the tree, in the gutter hover, or in a copied link to jump back.
 
 Tags are stored in `.code-jump-tags/store.json` inside the current workspace. If an older
 `.lodestar` store exists, it is migrated on load.
@@ -45,14 +35,40 @@ Tags are stored in `.code-jump-tags/store.json` inside the current workspace. If
 
 ## Common workflows
 
+### Add a tag
+
+Enter tag edit mode, click the gutter `+`, write a note and click **Add Tag**.
+The note appears above its line and in the tag tree.
+
+![Add a tag beside a line of code](images/demo-add-tag.gif)
+
 ### Edit a tag
 
 Click the tag's own short note above the line, or its `✎` in the gutter hover, or rename it from the
 tree. The edit bubble lets you save, cancel, or delete.
 
+### Read a folder
+
+Click the play button beside a folder to follow its tags in order. Use `Alt+]` for the next
+tag and `Alt+[` for the previous one. The route can cross files.
+
+![Follow a reading route across source files](images/demo-read-folder.gif)
+
+### Continue after selecting another tag
+
+Click another tag while reading, then press `Alt+]`. Reading continues from the tag
+you selected.
+
+![Continue reading from a manually selected tag](images/demo-resume-reading.gif)
+
 ### Scratch notes
 Write `//me: check this` at the end of a line, or use `/*me: check this */` in languages that
 support block notes. A block can span multiple lines. The default marker includes the colon.
+
+Move away to fold the note; return to the line to edit it again. Fold it before saving to keep
+the note out of the source file.
+
+![Write, fold and reopen a scratch note](images/demo-scratch-note.gif)
 
 A block in the middle of a line folds into a label at the same spot in the editor. When the
 surrounding code still matches, it opens there again. Move the cursor away, let the note fold,
@@ -63,7 +79,7 @@ Folding can also remove pre-existing separator spaces, and an added final newlin
 Enable `codeJumpTags.inlineNote.experimentalCommentAppearance` for comment-style labels. By
 default the labels show text without comment markers. For SQLite, set
 `codeJumpTags.inlineNote.sqlDialect` to `"sqlite"` to use `--me:` and `/*me: */`.
-[Scratch-note language coverage](https://github.com/patrick1099/code-jump-tags/blob/main/docs/INLINE_NOTE_LANGUAGE_SCOPE.md)
+[Scratch-note language coverage](docs/INLINE_NOTE_LANGUAGE_SCOPE.md)
 
 A scratch note does not get a gutter marker. Hiding its folder hides the label in the editor.
 Enable `codeJumpTags.inlineNote.showSummaryGroup` to find it in the sidebar. Jumping to it from
@@ -89,6 +105,11 @@ Suspect checks run at trigger points rather than on every keystroke. See the
 
 `Copy as Link` builds a Markdown link backed by a `vscode://patrick1099.code-jump-tags/goto` deep
 link. `Copy Folder Links` copies every link inside a folder.
+
+![Copy folder links into a note and jump back to the source](images/demo-copy-links.gif)
+
+[Full 48-second demo (MP4)](https://github.com/patrick1099/code-jump-tags/blob/main/images/demo-0.9.7.mp4).
+All clips use the real VS Code interface with Code Jump Tags 0.9.7.
 
 ## Settings
 

@@ -5,6 +5,7 @@ src/**
 test/**
 test-e2e/**
 docs/**
+.git
 .git/**
 .github/**
 .gitignore
@@ -31,3 +32,5 @@ research/**
 scripts/**
 
 third_party/**
+
+images/*.mp4
